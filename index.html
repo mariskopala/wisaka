@@ -1,0 +1,464 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#101b39">
+<title>Super Adventure - 20 Worlds</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#101b39;color:white;
+ font-family:Arial,sans-serif;text-align:center;
+ overflow:hidden;touch-action:none;
+}
+.screen{
+ position:absolute;inset:0;display:none;
+ flex-direction:column;align-items:center;
+ justify-content:center;padding:15px;
+ background:linear-gradient(160deg,#162c58,#080e20);
+}
+.screen.active{display:flex}
+h1{font-size:clamp(32px,7vw,65px);color:#ffdb45;
+ text-shadow:4px 4px #e45b34;margin:10px}
+h2{color:#ffe66d}
+p{color:#dce7ff}
+button{
+ border:0;border-radius:14px;padding:14px 28px;
+ margin:7px;font-size:17px;font-weight:bold;
+ color:#15213b;background:#ffdb45;cursor:pointer;
+ box-shadow:0 5px #c18d20;
+}
+button:active{transform:translateY(4px);box-shadow:none}
+.secondary{background:#62d9ff;box-shadow:0 5px #278cb3}
+#game{display:none;width:100vw;height:100dvh;position:relative}
+canvas{width:100%;height:100%;display:block}
+#hud{
+ position:absolute;top:10px;left:10px;right:10px;
+ display:flex;justify-content:space-between;
+ align-items:center;pointer-events:none;
+ font-size:clamp(13px,2.5vw,20px);
+ font-weight:bold;text-shadow:2px 2px #000;
+}
+#pauseBtn{pointer-events:auto;padding:9px 15px;margin:0}
+#controls{
+ position:absolute;bottom:15px;left:0;right:0;
+ display:flex;justify-content:space-between;
+ padding:0 20px;pointer-events:none;
+}
+.control-group{display:flex;gap:12px}
+.ctrl{
+ pointer-events:auto;width:65px;height:65px;
+ border-radius:50%;padding:0;
+ font-size:25px;background:#ffffff88;
+ border:2px solid white;color:#101b39;
+ touch-action:none;box-shadow:none;
+}
+#levelGrid{
+ display:grid;grid-template-columns:repeat(5,minmax(48px,75px));
+ gap:10px;max-height:55vh;overflow:auto;padding:10px;
+}
+.levelBtn{padding:15px 5px;margin:0}
+table{border-collapse:collapse;width:min(90vw,450px);
+ margin:15px;background:#ffffff12;border-radius:10px}
+td,th{padding:12px;border-bottom:1px solid #ffffff33}
+th{color:#ffdb45}
+.small{font-size:13px;color:#afc7e8}
+@media(min-width:800px){
+ .ctrl{width:75px;height:75px}
+}
+</style>
+</head>
+
+<body>
+
+<!-- MAIN MENU -->
+<div id="menu" class="screen active">
+ <h1>SUPER ADVENTURE</h1>
+ <p>🌟 20 Levels • Coins • Monsters • Adventure 🌟</p>
+ <button onclick="startLevel(currentLevel)">▶ PLAY GAME</button>
+ <button class="secondary" onclick="showLevels()">🗺 LEVELS</button>
+ <button class="secondary" onclick="showScores()">🏆 LEADERBOARD</button>
+ <button onclick="showSettings()">⚙ SETTINGS</button>
+ <p class="small">Version 1.0 • Made for mobile & tablets</p>
+</div>
+
+<!-- LEVEL SELECT -->
+<div id="levels" class="screen">
+ <h1>SELECT LEVEL</h1>
+ <div id="levelGrid"></div>
+ <button onclick="showScreen('menu')">BACK</button>
+</div>
+
+<!-- SETTINGS -->
+<div id="settings" class="screen">
+ <h1>SETTINGS</h1>
+ <button onclick="toggleSound()">🔊 Sound: <span id="soundText">ON</span></button>
+ <button onclick="toggleMusic()">🎵 Music: <span id="musicText">ON</span></button>
+ <button onclick="showScreen('menu')">BACK</button>
+</div>
+
+<!-- LEADERBOARD -->
+<div id="scores" class="screen">
+ <h1>🏆 HIGH SCORES</h1>
+ <table>
+  <thead><tr><th>LEVEL</th><th>COINS</th><th>SCORE</th></tr></thead>
+  <tbody id="scoreRows"></tbody>
+ </table>
+ <button onclick="showScreen('menu')">BACK</button>
+</div>
+
+<!-- GAME -->
+<div id="game">
+ <canvas id="canvas" width="900" height="500"></canvas>
+ <div id="hud">
+  <span id="levelText">LEVEL 1</span>
+  <span id="coinText">🪙 0</span>
+  <span id="scoreText">⭐ 0</span>
+  <button id="pauseBtn" onclick="pauseGame()">Ⅱ</button>
+ </div>
+ <div id="controls">
+  <div class="control-group">
+   <button class="ctrl" id="left">◀</button>
+   <button class="ctrl" id="right">▶</button>
+  </div>
+  <button class="ctrl" id="jump">⬆</button>
+ </div>
+</div>
+
+<!-- PAUSE -->
+<div id="pause" class="screen">
+ <h1>PAUSED</h1>
+ <button onclick="resumeGame()">▶ RESUME</button>
+ <button class="secondary" onclick="restartLevel()">↻ RESTART</button>
+ <button onclick="showScreen('menu')">🏠 MAIN MENU</button>
+</div>
+
+<!-- LEVEL COMPLETE -->
+<div id="complete" class="screen">
+ <h1>🎉 LEVEL COMPLETE!</h1>
+ <h2 id="completeScore">SCORE: 0</h2>
+ <p id="completeCoins"></p>
+ <button onclick="nextLevel()">NEXT LEVEL ➜</button>
+ <button class="secondary" onclick="showScreen('menu')">MAIN MENU</button>
+</div>
+
+<!-- GAME OVER -->
+<div id="over" class="screen">
+ <h1>GAME OVER</h1>
+ <p>Don't give up! Try again.</p>
+ <button onclick="restartLevel()">↻ TRY AGAIN</button>
+ <button class="secondary" onclick="showScreen('menu')">MAIN MENU</button>
+</div>
+
+<script>
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+
+let currentLevel=1,coins=0,score=0;
+let running=false,paused=false;
+let camera=0,keys={};
+let sound=true,music=true;
+let lastTime=0;
+
+let player,platforms,items,enemies,goal;
+const W=900,H=500;
+
+function getData(){
+ return JSON.parse(localStorage.getItem("adventureSave") ||
+ '{"unlocked":1,"scores":{}}');
+}
+function saveData(){
+ let d=getData();
+ d.unlocked=Math.max(d.unlocked,currentLevel+1);
+ d.scores[currentLevel]={
+  coins,score:Math.max(score,d.scores[currentLevel]?.score||0)
+ };
+ localStorage.setItem("adventureSave",JSON.stringify(d));
+}
+
+function showScreen(id){
+ running=false;
+ document.getElementById("game").style.display="none";
+ document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+ document.getElementById(id).classList.add("active");
+}
+
+function showLevels(){
+ let d=getData(),grid=document.getElementById("levelGrid");
+ grid.innerHTML="";
+ for(let i=1;i<=20;i++){
+  let b=document.createElement("button");
+  b.className="levelBtn";
+  b.textContent=i<=d.unlocked?"LEVEL "+i:"🔒 "+i;
+  b.disabled=i>d.unlocked;
+  b.onclick=()=>startLevel(i);
+  grid.appendChild(b);
+ }
+ showScreen("levels");
+}
+
+function showScores(){
+ let d=getData(),body=document.getElementById("scoreRows");
+ body.innerHTML="";
+ for(let i=1;i<=20;i++){
+  let s=d.scores[i];
+  if(s){
+   body.innerHTML+=`<tr><td>${i}</td><td>${s.coins}</td><td>${s.score}</td></tr>`;
+  }
+ }
+ if(!body.innerHTML)body.innerHTML="<tr><td colspan='3'>No scores yet!</td></tr>";
+ showScreen("scores");
+}
+
+function showSettings(){showScreen("settings")}
+function toggleSound(){
+ sound=!sound;
+ document.getElementById("soundText").textContent=sound?"ON":"OFF";
+}
+function toggleMusic(){
+ music=!music;
+ document.getElementById("musicText").textContent=music?"ON":"OFF";
+}
+
+function startLevel(n){
+ currentLevel=n;
+ coins=0;score=0;camera=0;
+ paused=false;
+ let length=3000+n*250;
+ platforms=[{x:0,y:445,w:500,h:55}];
+ let x=520;
+ while(x<length-350){
+  let y=330+Math.sin(x/300+n)*65;
+  platforms.push({x,y,w:110+(n%3)*15,h:18});
+  platforms.push({x:x+175,y:y+70,w:100,h:18});
+  if(x%3===0)platforms.push({x:x+310,y:y-25,w:100,h:18});
+  x+=420;
+ }
+ platforms.push({x:length-250,y:445,w:500,h:55});
+
+ items=[];
+ for(let x=180;x<length-200;x+=160){
+  items.push({x,y:290+Math.sin(x/200+n)*70,taken:false});
+ }
+
+ enemies=[];
+ for(let x=650;x<length-300;x+=500){
+  enemies.push({x,y:410,left:x-50,right:x+100,dir:1,alive:true});
+ }
+
+ goal={x:length-180,y:345};
+ player={x:60,y:300,vx:0,vy:0,w:34,h:46,
+  grounded:false,alive:true};
+
+ document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+ document.getElementById("game").style.display="block";
+ document.getElementById("levelText").textContent="LEVEL "+n;
+ running=true;
+ lastTime=performance.now();
+ requestAnimationFrame(loop);
+}
+
+function restartLevel(){startLevel(currentLevel)}
+function pauseGame(){
+ if(!running)return;
+ running=false;paused=true;showScreen("pause");
+}
+function resumeGame(){
+ paused=false;running=true;
+ lastTime=performance.now();
+ showScreen("game");
+ document.getElementById("game").style.display="block";
+ requestAnimationFrame(loop);
+}
+
+function nextLevel(){
+ if(currentLevel>=20){showScreen("menu");return}
+ startLevel(currentLevel+1);
+}
+
+function completeLevel(){
+ running=false;
+ saveData();
+ document.getElementById("completeScore").textContent="SCORE: "+score;
+ document.getElementById("completeCoins").textContent="Coins collected: "+coins;
+ showScreen("complete");
+ if(currentLevel===20){
+  document.querySelector("#complete h1").textContent="🏆 YOU FINISHED ALL 20 LEVELS!";
+  document.querySelector("#complete button").textContent="FINISH";
+ }
+}
+
+function gameOver(){
+ running=false;
+ showScreen("over");
+}
+
+function hit(a,b){
+ return a.x<b.x+b.w&&a.x+a.w>b.x&&
+ a.y<b.y+b.h&&a.y+a.h>b.y;
+}
+
+function update(dt){
+ let speed=260;
+ player.vx=0;
+ if(keys.left)player.vx=-speed;
+ if(keys.right)player.vx=speed;
+ player.x+=player.vx*dt;
+ player.vy+=1250*dt;
+ player.y+=player.vy*dt;
+ player.grounded=false;
+
+ for(let p of platforms){
+  if(player.vy>=0&&
+   player.x+player.w>p.x&&player.x<p.x+p.w&&
+   player.y+player.h>=p.y&&
+   player.y+player.h-player.vy*dt<=p.y){
+    player.y=p.y-player.h;
+    player.vy=0;
+    player.grounded=true;
+  }
+ }
+
+ for(let e of enemies){
+  if(!e.alive)continue;
+  e.x+=e.dir*(85+currentLevel*3)*dt;
+  if(e.x<e.left||e.x>e.right)e.dir*=-1;
+  let enemy={x:e.x,y:e.y,w:35,h:35};
+  if(hit(player,enemy)){
+   if(player.vy>0&&player.y+player.h<e.y+23){
+    e.alive=false;player.vy=-420;score+=100;
+   }else{gameOver();return}
+  }
+ }
+
+ for(let c of items){
+  if(!c.taken&&Math.abs(player.x-c.x)<30&&
+   Math.abs(player.y-c.y)<45){
+   c.taken=true;coins++;score+=50;
+  }
+ }
+
+ if(player.y>550||player.x<0){gameOver();return}
+ if(player.x>goal.x)completeLevel();
+
+ camera=Math.max(0,Math.min(player.x-280,goal.x-450));
+
+ document.getElementById("coinText").textContent="🪙 "+coins;
+ document.getElementById("scoreText").textContent="⭐ "+score;
+}
+
+function draw(){
+ let bg=ctx.createLinearGradient(0,0,0,H);
+ bg.addColorStop(0,"#48b8f0");
+ bg.addColorStop(1,"#c4edff");
+ ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+
+ // Clouds
+ ctx.fillStyle="#ffffffaa";
+ for(let i=0;i<8;i++){
+  let x=((i*210-camera*.25)%(W+150)+W+150)%(W+150);
+  ctx.beginPath();ctx.arc(x,90+i%3*55,28,0,7);ctx.fill();
+  ctx.beginPath();ctx.arc(x+30,90+i%3*55,20,0,7);ctx.fill();
+ }
+
+ ctx.save();
+ ctx.translate(-camera,0);
+
+ // Platforms
+ for(let p of platforms){
+  ctx.fillStyle="#70432b";ctx.fillRect(p.x,p.y,p.w,p.h);
+  ctx.fillStyle="#43b74e";ctx.fillRect(p.x,p.y,p.w,9);
+ }
+
+ // Coins
+ for(let c of items){
+  if(c.taken)continue;
+  ctx.fillStyle="#ffcf22";
+  ctx.beginPath();ctx.arc(c.x,c.y,11,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle="#e38c00";ctx.lineWidth=3;ctx.stroke();
+ }
+
+ // Enemies
+ for(let e of enemies){
+  if(!e.alive)continue;
+  ctx.fillStyle="#d84a50";
+  ctx.beginPath();ctx.roundRect(e.x,e.y,35,35,9);ctx.fill();
+  ctx.fillStyle="white";
+  ctx.fillRect(e.x+7,e.y+9,6,7);
+  ctx.fillRect(e.x+22,e.y+9,6,7);
+ }
+
+ // Finish flag
+ ctx.fillStyle="#333";ctx.fillRect(goal.x,goal.y-70,6,170);
+ ctx.fillStyle="#ffda39";
+ ctx.fillRect(goal.x+6,goal.y-70,55,35);
+ ctx.fillStyle="#fff";ctx.fillRect(goal.x+6,goal.y-70,25,17);
+
+ // Player
+ ctx.fillStyle="#f04444";
+ ctx.fillRect(player.x,player.y,player.w,player.h);
+ ctx.fillStyle="#ffcc9e";
+ ctx.fillRect(player.x+6,player.y+5,23,18);
+ ctx.fillStyle="#222";
+ ctx.fillRect(player.x+22,player.y+12,5,5);
+ ctx.fillStyle="#2448a0";
+ ctx.fillRect(player.x+4,player.y+26,27,15);
+ ctx.fillStyle="#50301e";
+ ctx.fillRect(player.x,player.y+41,14,5);
+ ctx.fillRect(player.x+20,player.y+41,14,5);
+
+ ctx.restore();
+}
+
+function loop(time){
+ if(!running)return;
+ let dt=Math.min((time-lastTime)/1000,.035);
+ lastTime=time;
+ update(dt);
+ if(running){
+  draw();
+  requestAnimationFrame(loop);
+ }
+}
+
+// Keyboard controls
+window.addEventListener("keydown",e=>{
+ if(e.key==="ArrowLeft"||e.key==="a")keys.left=true;
+ if(e.key==="ArrowRight"||e.key==="d")keys.right=true;
+ if((e.key===" "||e.key==="ArrowUp"||e.key==="w")&&player?.grounded){
+  player.vy=-540;player.grounded=false;
+ }
+ if(e.key==="Escape"&&running)pauseGame();
+});
+window.addEventListener("keyup",e=>{
+ if(e.key==="ArrowLeft"||e.key==="a")keys.left=false;
+ if(e.key==="ArrowRight"||e.key==="d")keys.right=false;
+});
+
+// Mobile and tablet buttons
+function bindButton(id,key){
+ let b=document.getElementById(id);
+ b.addEventListener("pointerdown",e=>{
+  e.preventDefault();keys[key]=true;
+  b.setPointerCapture(e.pointerId);
+ });
+ ["pointerup","pointercancel","lostpointercapture"].forEach(ev=>
+  b.addEventListener(ev,e=>{keys[key]=false})
+ );
+}
+bindButton("left","left");
+bindButton("right","right");
+
+let jump=document.getElementById("jump");
+jump.addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ if(player&&player.grounded&&running){
+  player.vy=-540;player.grounded=false;
+ }
+});
+</script>
+</body>
+</html>
